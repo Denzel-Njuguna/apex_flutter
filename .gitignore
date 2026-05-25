@@ -1,1 +1,6 @@
 commandlinetools-linux-11076708_latest.zip
+commandlinetools-linux-*.zip
+.idea/
+.dart_tool/
+build/
+*.iml

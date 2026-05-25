@@ -9,22 +9,28 @@ import 'package:apex_flutter/views/login.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_secure_token_manager/flutter_secure_token_manager.dart';
+import 'package:flutter_secure_token_manager/token.dart';
 import 'package:provider/provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await dotenv.load(fileName: ".env");
-  print("successfully loaded teh dotenvfile");
+  print("Successfully loaded the dotenv file");
+
   ApiService().initialize();
-  FlutterSecureTokenManager().isTokenExpired = (accesstoken) async {
+
+  final tokenManager = FlutterSecureTokenManager();
+
+  tokenManager.isTokenExpired = (accessToken) async {
     try {
-      final parts = accesstoken?.split('.');
-      if (parts == null || parts.length != 3) return true;
+      if (accessToken == null) return true;
+      final parts = accessToken.split('.');
+      if (parts.length != 3) return true;
       final payload = utf8.decode(base64Decode(base64Url.normalize(parts[1])));
       final claims = json.decode(payload) as Map<String, dynamic>;
       if (claims.containsKey('exp')) {
         final expiry = DateTime.fromMillisecondsSinceEpoch(
-          claims['exp'] * 1000,
+          (claims['exp'] as int) * 1000,
         );
         return DateTime.now().isAfter(expiry);
       }
@@ -33,22 +39,32 @@ void main() async {
       return true;
     }
   };
-  FlutterSecureTokenManager().onTokenExpired = (refreshToken) async {
+
+  tokenManager.onTokenExpired = (refreshToken) async {
     try {
-      final apiservice = ApiService();
-      final response = await apiservice.dio.post(
+      final apiService = ApiService();
+      final response = await apiService.dio.post(
         '/api/auth/refresh',
         data: {'refresh_token': refreshToken},
       );
 
       if (response.statusCode == 200) {
-        return response.data['access_token'];
+        final Token newAccessToken = Token(
+          accessToken: response.data['accesstoken'],
+          refreshToken: refreshToken,
+        );
+        // IMPORTANT: Save the new token
+        await tokenManager.setToken(token: newAccessToken);
+        return newAccessToken;
       }
       throw Exception('Refresh failed');
     } catch (e) {
+      // Clear tokens on refresh failure
+      await tokenManager.clearToken();
       throw Exception('Failed to refresh token: $e');
     }
   };
+
   runApp(const MainApp());
 }
 
@@ -67,7 +83,6 @@ class MainApp extends StatelessWidget {
   }
 }
 
-// CHANGE 1: Convert to StatefulWidget
 class AppNavigator extends StatefulWidget {
   const AppNavigator({super.key});
 
@@ -76,18 +91,15 @@ class AppNavigator extends StatefulWidget {
 }
 
 class _AppNavigatorState extends State<AppNavigator> {
-  // CHANGE 2: Store the future
   late Future<void> _authFuture;
 
   @override
   void initState() {
     super.initState();
-    // Get authService without listening (prevents rebuild loop)
     final authService = Provider.of<Authenticationservice>(
       context,
       listen: false,
     );
-    // Store the future - this runs only once
     _authFuture = authService.checkauthstate();
   }
 
@@ -96,12 +108,11 @@ class _AppNavigatorState extends State<AppNavigator> {
     final themeManager = Provider.of<ThemeManager>(context);
     final authService = Provider.of<Authenticationservice>(context);
 
-    // CHANGE 3: Use stored future
     return FutureBuilder(
       future: _authFuture,
       builder: (context, snapshot) {
-        // CHANGE 4: Add error handling
         if (snapshot.hasError) {
+          print('Auth check error: ${snapshot.error}');
           return MaterialApp(
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
@@ -110,14 +121,12 @@ class _AppNavigatorState extends State<AppNavigator> {
           );
         }
 
-        // Show splash screen while checking
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const MaterialApp(
             home: Scaffold(body: Center(child: CircularProgressIndicator())),
           );
         }
 
-        // After check is complete, show appropriate screen
         return MaterialApp(
           title: 'APEX',
           debugShowCheckedModeBanner: false,
