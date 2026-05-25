@@ -84,14 +84,16 @@ class _LoginscreenState extends State<Loginscreen> {
                               value: _agreedToTerms,
                               onChanged: (value) {
                                 setState(() {
-                                  _agreedToTerms = value ?? false;
+                                  _agreedToTerms = value;
                                 });
                               },
                               label: RichText(
                                 text: TextSpan(
-                                  style: DefaultTextStyle.of(
-                                    context,
-                                  ).style.copyWith(fontSize: 12),
+                                  style: DefaultTextStyle.of(context).style
+                                      .copyWith(
+                                        fontSize: 12,
+                                        decoration: TextDecoration.none,
+                                      ),
                                   children: const [
                                     TextSpan(text: 'I agree to the '),
                                     TextSpan(

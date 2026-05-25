@@ -1,5 +1,3 @@
-import 'dart:nativewrappers/_internal/vm/lib/internal_patch.dart';
-
 import 'package:apex_flutter/constants/userdefinedtypes.dart';
 import 'package:apex_flutter/services/api_service.dart';
 import 'package:flutter/material.dart';
